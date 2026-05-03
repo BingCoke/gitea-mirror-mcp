@@ -56,7 +56,9 @@ func NewGiteaClient(cfg *Config) *GiteaClient {
 	}
 }
 
-func (g *GiteaClient) doRequest(method, path string, body interface{}) ([]byte, error) {
+const maxBodySize = 10 << 20 // 10 MB
+
+func (g *GiteaClient) doRequest(ctx context.Context, method, path string, body interface{}) ([]byte, error) {
 	var bodyReader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -66,8 +68,8 @@ func (g *GiteaClient) doRequest(method, path string, body interface{}) ([]byte, 
 		bodyReader = bytes.NewReader(data)
 	}
 
-	url := fmt.Sprintf("%s/api/v1%s", g.baseURL, path)
-	req, err := http.NewRequest(method, url, bodyReader)
+	reqURL := fmt.Sprintf("%s/api/v1%s", g.baseURL, path)
+	req, err := http.NewRequestWithContext(ctx, method, reqURL, bodyReader)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
@@ -81,7 +83,7 @@ func (g *GiteaClient) doRequest(method, path string, body interface{}) ([]byte, 
 	}
 	defer resp.Body.Close()
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodySize))
 	if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
 	}
@@ -97,21 +99,23 @@ func (g *GiteaClient) doRequest(method, path string, body interface{}) ([]byte, 
 // 如果 name 与已有 Gitea 用户同名，无法创建 org，
 // 返回 (当前用户登录名, "owner-repoName") 作为回退。
 func (g *GiteaClient) EnsureOrg(name string) (string, error) {
+	ctx := context.Background()
+
 	// 先检查是否已是组织
-	_, err := g.doRequest("GET", fmt.Sprintf("/orgs/%s", name), nil)
+	_, err := g.doRequest(ctx, "GET", fmt.Sprintf("/orgs/%s", name), nil)
 	if err == nil {
 		return name, nil // 已是组织，直接用
 	}
 
 	// 尝试创建组织
 	body := map[string]string{"username": name}
-	_, err = g.doRequest("POST", "/orgs", body)
+	_, err = g.doRequest(ctx, "POST", "/orgs", body)
 	if err == nil {
 		return name, nil
 	}
 
 	// 创建失败，检查是否因为同名用户已存在
-	_, userErr := g.doRequest("GET", fmt.Sprintf("/users/%s", name), nil)
+	_, userErr := g.doRequest(ctx, "GET", fmt.Sprintf("/users/%s", name), nil)
 	if userErr != nil {
 		// 不是用户冲突，是其他错误
 		return "", fmt.Errorf("创建组织 %s 失败: %w", name, err)
@@ -127,7 +131,7 @@ func (g *GiteaClient) EnsureOrg(name string) (string, error) {
 
 // getCurrentUser 获取当前 token 对应的用户名
 func (g *GiteaClient) getCurrentUser() (string, error) {
-	data, err := g.doRequest("GET", "/user", nil)
+	data, err := g.doRequest(context.Background(), "GET", "/user", nil)
 	if err != nil {
 		return "", err
 	}
@@ -146,13 +150,14 @@ func (g *GiteaClient) CreateMirror(cloneURL, owner, name, description string) (*
 		CloneAddr:   cloneURL,
 		RepoName:    name,
 		RepoOwner:   owner,
+		Description: description,
 		Private:     false,
 		Mirror:      true,
 		Service:     "github",
 		AuthToken:   g.githubToken,
 	}
 
-	data, err := g.doRequest("POST", "/repos/migrate", req)
+	data, err := g.doRequest(context.Background(), "POST", "/repos/migrate", req)
 	if err != nil {
 		return nil, fmt.Errorf("create mirror: %w", err)
 	}
@@ -172,38 +177,16 @@ func (g *GiteaClient) CreateMirrorWithContext(ctx context.Context, cloneURL, own
 		CloneAddr:   cloneURL,
 		RepoName:    name,
 		RepoOwner:   owner,
+		Description: description,
 		Private:     false,
 		Mirror:      true,
 		Service:     "github",
 		AuthToken:   g.githubToken,
 	}
 
-	body, err := json.Marshal(req)
-	if err != nil {
-		return nil, fmt.Errorf("marshal request body: %w", err)
-	}
-
-	url := fmt.Sprintf("%s/api/v1/repos/migrate", g.baseURL)
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
-	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
-	}
-	httpReq.Header.Set("Authorization", "token "+g.token)
-	httpReq.Header.Set("Content-Type", "application/json")
-
-	resp, err := g.httpClient.Do(httpReq)
+	data, err := g.doRequest(ctx, "POST", "/repos/migrate", req)
 	if err != nil {
 		return nil, err
-	}
-	defer resp.Body.Close()
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("read response: %w", err)
-	}
-
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("gitea API error (status %d): %s", resp.StatusCode, string(data))
 	}
 
 	var repo RepoInfo
@@ -217,7 +200,7 @@ func (g *GiteaClient) CreateMirrorWithContext(ctx context.Context, cloneURL, own
 // GetRepo 获取仓库信息
 func (g *GiteaClient) GetRepo(owner, name string) (*RepoInfo, error) {
 	path := fmt.Sprintf("/repos/%s/%s", owner, name)
-	data, err := g.doRequest("GET", path, nil)
+	data, err := g.doRequest(context.Background(), "GET", path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -237,13 +220,14 @@ type SearchReposResponse struct {
 }
 
 // ListRepos 列出所有镜像仓库（使用 /repos/search?mode=mirror）
-func (g *GiteaClient) ListRepos() ([]RepoInfo, error) {
+func (g *GiteaClient) ListRepos(ctx context.Context) ([]RepoInfo, error) {
+	const pageSize = 50
 	var allRepos []RepoInfo
 	page := 1
 
 	for {
-		path := fmt.Sprintf("/repos/search?mode=mirror&limit=50&page=%d", page)
-		data, err := g.doRequest("GET", path, nil)
+		path := fmt.Sprintf("/repos/search?mode=mirror&limit=%d&page=%d", pageSize, page)
+		data, err := g.doRequest(ctx, "GET", path, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -255,7 +239,7 @@ func (g *GiteaClient) ListRepos() ([]RepoInfo, error) {
 
 		allRepos = append(allRepos, resp.Data...)
 
-		if len(resp.Data) < 50 {
+		if len(resp.Data) == 0 || len(resp.Data) < pageSize {
 			break
 		}
 		page++
@@ -267,14 +251,14 @@ func (g *GiteaClient) ListRepos() ([]RepoInfo, error) {
 // DeleteRepo 删除仓库
 func (g *GiteaClient) DeleteRepo(owner, name string) error {
 	path := fmt.Sprintf("/repos/%s/%s", owner, name)
-	_, err := g.doRequest("DELETE", path, nil)
+	_, err := g.doRequest(context.Background(), "DELETE", path, nil)
 	return err
 }
 
 // SyncMirror 触发镜像仓库同步
 func (g *GiteaClient) SyncMirror(owner, name string) error {
 	path := fmt.Sprintf("/repos/%s/%s/mirror-sync", owner, name)
-	_, err := g.doRequest("POST", path, nil)
+	_, err := g.doRequest(context.Background(), "POST", path, nil)
 	return err
 }
 
@@ -290,11 +274,11 @@ type CommitInfo struct {
 }
 
 // getLatestCommit 从指定 API 获取仓库最新 commit
-func (g *GiteaClient) getLatestCommit(baseURL, token, owner, repo string) (*CommitInfo, error) {
-	url := fmt.Sprintf("%s/repos/%s/%s/commits?per_page=1", baseURL, owner, repo)
-	req, err := http.NewRequest("GET", url, nil)
+func (g *GiteaClient) getLatestCommit(ctx context.Context, baseURL, token, owner, repo string) (*CommitInfo, error) {
+	reqURL := fmt.Sprintf("%s/repos/%s/%s/commits?per_page=1", baseURL, owner, repo)
+	req, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create request: %w", err)
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -303,13 +287,13 @@ func (g *GiteaClient) getLatestCommit(baseURL, token, owner, repo string) (*Comm
 
 	resp, err := g.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("do request: %w", err)
 	}
 	defer resp.Body.Close()
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodySize))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read response: %w", err)
 	}
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("API error (status %d): %s", resp.StatusCode, string(data))
@@ -317,7 +301,7 @@ func (g *GiteaClient) getLatestCommit(baseURL, token, owner, repo string) (*Comm
 
 	var commits []CommitInfo
 	if err := json.Unmarshal(data, &commits); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("unmarshal commits: %w", err)
 	}
 	if len(commits) == 0 {
 		return nil, fmt.Errorf("no commits found")
@@ -333,10 +317,10 @@ type CompareResult struct {
 
 // compareCommits 调用 GitHub compare API 比较两个 commit
 func (g *GiteaClient) compareCommits(owner, repo, base, head string) (*CompareResult, error) {
-	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/compare/%s...%s", owner, repo, base, head)
-	req, err := http.NewRequest("GET", url, nil)
+	reqURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/compare/%s...%s", owner, repo, base, head)
+	req, err := http.NewRequest("GET", reqURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create request: %w", err)
 	}
 	if g.githubToken != "" {
 		req.Header.Set("Authorization", "Bearer "+g.githubToken)
@@ -345,13 +329,13 @@ func (g *GiteaClient) compareCommits(owner, repo, base, head string) (*CompareRe
 
 	resp, err := g.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("do request: %w", err)
 	}
 	defer resp.Body.Close()
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodySize))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read response: %w", err)
 	}
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("GitHub compare API error (status %d): %s", resp.StatusCode, string(data))
@@ -359,7 +343,7 @@ func (g *GiteaClient) compareCommits(owner, repo, base, head string) (*CompareRe
 
 	var result CompareResult
 	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("unmarshal compare result: %w", err)
 	}
 	return &result, nil
 }

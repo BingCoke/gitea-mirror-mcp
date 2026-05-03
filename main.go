@@ -30,12 +30,12 @@ func main() {
 	)
 
 	// 注册 Tools
-	s.AddTool(MirrorPluginTool(gitea), HandleMirrorPlugin(gitea))
+	s.AddTool(MirrorPluginTool(), HandleMirrorPlugin(gitea))
 	s.AddTool(ListMirrorsTool(), HandleListMirrors(gitea))
 	s.AddTool(GetMirrorStatusTool(), HandleGetMirrorStatus(gitea))
 	s.AddTool(GetActiveMirrorsTool(), HandleGetActiveMirrors(gitea))
-	s.AddTool(SyncMirrorTool(gitea), HandleSyncMirror(gitea))
-	s.AddTool(DeleteRepoTool(gitea), HandleDeleteRepo(gitea))
+	s.AddTool(SyncMirrorTool(), HandleSyncMirror(gitea))
+	s.AddTool(DeleteRepoTool(), HandleDeleteRepo(gitea))
 
 	// 启动 stdio transport
 	if err := server.ServeStdio(s); err != nil {

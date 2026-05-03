@@ -22,7 +22,7 @@ func getArgs(req mcp.CallToolRequest) map[string]any {
 }
 
 // MirrorPluginTool 镜像插件（支持批量）
-func MirrorPluginTool(gitea *GiteaClient) mcp.Tool {
+func MirrorPluginTool() mcp.Tool {
 	tool := mcp.NewTool("mirror_plugin",
 		mcp.WithDescription("镜像 Neovim 插件到 Gitea（支持批量）"),
 		mcp.WithArray("github_urls",
@@ -114,7 +114,7 @@ func HandleMirrorPlugin(gitea *GiteaClient) func(ctx context.Context, req mcp.Ca
 				}
 
 				// 10 秒超时：返回快则直接拿结果，超时则后台继续
-				timeoutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				timeoutCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 				defer cancel()
 
 				repo, err := gitea.CreateMirrorWithContext(timeoutCtx, githubURL, targetOwner, targetRepo, description)
@@ -190,7 +190,7 @@ func HandleListMirrors(gitea *GiteaClient) func(ctx context.Context, req mcp.Cal
 			outdatedOnly, _ = args["outdated_only"].(bool)
 		}
 
-		repos, err := gitea.ListRepos()
+		repos, err := gitea.ListRepos(ctx)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("列出仓库失败: %v", err)), nil
 		}
@@ -231,17 +231,18 @@ func HandleListMirrors(gitea *GiteaClient) func(ctx context.Context, req mcp.Cal
 					continue
 				}
 
+				mOwner, _, _ := strings.Cut(r.FullName, "/")
 				wg.Add(1)
 				go func(idx int, gOwner, gRepo, mOwner, mRepo string) {
 					defer wg.Done()
 
-					mirrorCommit, err := gitea.getLatestCommit(giteaBase, gitea.token, mOwner, mRepo)
+					mirrorCommit, err := gitea.getLatestCommit(ctx, giteaBase, gitea.token, mOwner, mRepo)
 					if err != nil {
 						infos[idx].checkErr = fmt.Sprintf("镜像 commit 获取失败: %v", err)
 						return
 					}
 
-					upstreamCommit, err := gitea.getLatestCommit("https://api.github.com", gitea.githubToken, gOwner, gRepo)
+					upstreamCommit, err := gitea.getLatestCommit(ctx, "https://api.github.com", gitea.githubToken, gOwner, gRepo)
 					if err != nil {
 						infos[idx].checkErr = fmt.Sprintf("上游 commit 获取失败: %v", err)
 						return
@@ -258,7 +259,7 @@ func HandleListMirrors(gitea *GiteaClient) func(ctx context.Context, req mcp.Cal
 						return
 					}
 					infos[idx].behind = cmp.AheadBy
-				}(i, ghOwner, ghRepo, r.FullName[:strings.Index(r.FullName, "/")], r.Name)
+				}(i, ghOwner, ghRepo, mOwner, r.Name)
 			}
 
 			wg.Wait()
@@ -361,14 +362,14 @@ func HandleGetMirrorStatus(gitea *GiteaClient) func(ctx context.Context, req mcp
 
 		// 获取镜像最新 commit
 		giteaBase := gitea.baseURL + "/api/v1"
-		mirrorCommit, err := gitea.getLatestCommit(giteaBase, gitea.token, parts[0], parts[1])
+		mirrorCommit, err := gitea.getLatestCommit(ctx, giteaBase, gitea.token, parts[0], parts[1])
 		if err != nil {
 			sb.WriteString(fmt.Sprintf("镜像最新 commit: 获取失败 (%v)\n", err))
 			return mcp.NewToolResultText(sb.String()), nil
 		}
 
 		// 获取 GitHub 上游最新 commit
-		upstreamCommit, err := gitea.getLatestCommit("https://api.github.com", gitea.githubToken, ghOwner, ghRepo)
+		upstreamCommit, err := gitea.getLatestCommit(ctx, "https://api.github.com", gitea.githubToken, ghOwner, ghRepo)
 		if err != nil {
 			sb.WriteString(fmt.Sprintf("镜像 commit: %s (%s)\n", mirrorCommit.SHA[:8], formatCommitDate(mirrorCommit.Commit.Committer.Date)))
 			sb.WriteString(fmt.Sprintf("上游 commit: 获取失败 (%v)\n", err))
@@ -446,7 +447,7 @@ func GetActiveMirrorsTool() mcp.Tool {
 }
 
 // SyncMirrorTool 触发镜像同步
-func SyncMirrorTool(gitea *GiteaClient) mcp.Tool {
+func SyncMirrorTool() mcp.Tool {
 	return mcp.NewTool("sync_mirror",
 		mcp.WithDescription("触发镜像仓库从 GitHub 上游同步（支持批量）"),
 		mcp.WithArray("names",
@@ -527,7 +528,7 @@ func HandleSyncMirror(gitea *GiteaClient) func(ctx context.Context, req mcp.Call
 
 func HandleGetActiveMirrors(gitea *GiteaClient) func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		repos, err := gitea.ListRepos()
+		repos, err := gitea.ListRepos(ctx)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("列出仓库失败: %v", err)), nil
 		}
@@ -555,7 +556,7 @@ func HandleGetActiveMirrors(gitea *GiteaClient) func(ctx context.Context, req mc
 }
 
 // DeleteRepoTool 删除镜像仓库
-func DeleteRepoTool(gitea *GiteaClient) mcp.Tool {
+func DeleteRepoTool() mcp.Tool {
 	return mcp.NewTool("delete_repo",
 		mcp.WithDescription("删除 Gitea 上的镜像仓库（不可恢复）"),
 		mcp.WithString("name",
