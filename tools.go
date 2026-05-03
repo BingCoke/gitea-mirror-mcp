@@ -13,7 +13,6 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-// getArgs 从请求中获取参数 map
 func getArgs(req mcp.CallToolRequest) map[string]any {
 	if args, ok := req.Params.Arguments.(map[string]any); ok {
 		return args
@@ -69,7 +68,7 @@ func HandleMirrorPlugin(gitea *GiteaClient) func(ctx context.Context, req mcp.Ca
 		for i, raw := range rawURLs {
 			rawURL, ok := raw.(string)
 			if !ok || rawURL == "" {
-				results[i] = mirrorResult{Status: "失败", Detail: "URL 格式无效"}
+				results[i] = mirrorResult{Status: "失败", Detail: "URL 格式无效a"}
 				continue
 			}
 
