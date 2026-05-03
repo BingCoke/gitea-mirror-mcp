@@ -11,7 +11,9 @@ import (
 func main() {
 	configPath := flag.String("config", "", "配置文件路径 包括token, githubToken")
 
+	// parser config
 	flag.Parse()
+
 
 	// 加载配置
 	cfg, err := LoadConfig(*configPath)
