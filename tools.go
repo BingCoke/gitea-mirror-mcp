@@ -69,7 +69,7 @@ func HandleMirrorPlugin(gitea *GiteaClient) func(ctx context.Context, req mcp.Ca
 		for i, raw := range rawURLs {
 			rawURL, ok := raw.(string)
 			if !ok || rawURL == "" {
-				results[i] = mirrorResult{Status: "失败", Detail: "URL 格式无效"}
+				results[i] = mirrorResult{Status: "失败", Detail: "URL 格式无效a"}
 				continue
 			}
 
