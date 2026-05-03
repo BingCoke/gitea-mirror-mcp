@@ -1,0 +1,5 @@
+{
+  "gitea_url": "http://localhost:3000",
+  "gitea_token": "your-gitea-token-here",
+  "github_token": "your-github-token-here (optional)"
+}

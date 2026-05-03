@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This a file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview
 
@@ -13,21 +13,36 @@ go build -o nvim-mirror-mcp.exe .
 ./nvim-mirror-mcp.exe -config config.json
 ```
 
-Configuration via JSON file or environment variables: `GITEA_URL`, `GITEA_TOKEN`, `MIRROR_ORG`. Env vars override file values.
+Configuration via JSON file or environment variables: `GITEA_URL`, `GITEA_TOKEN`, `GITHUB_TOKEN`. Env vars override file values.
 
 ## Architecture
 
-Single `package main`, flat file layout — no subpackages.
+Multi-package layout with clear separation of concerns:
 
-- **main.go** — Entry point. Wires config, Gitea client, and MCP server. Registers 6 tools then starts stdio transport via `server.ServeStdio()`.
-- **config.go** — `Config` struct + `LoadConfig()`. JSON file → env var override → required-field validation.
-- **gitea.go** — `GiteaClient` wrapping Gitea v1 REST API. `doRequest()` is the shared HTTP helper (adds auth header, reads body, checks status). Methods: `CreateMirror`, `GetRepo`, `ListRepos`, `DeleteRepo`. `RepoInfo.Empty` indicates a mirror is still cloning.
-- **tools.go** — MCP tool definitions and handlers. Each tool is a pair: `XxxTool()` returns `mcp.Tool`, `HandleXxx()` returns the handler closure. Four tools: `mirror_plugin`, `list_mirrors`, `get_mirror_status`, `get_active_mirrors`.
+- **main.go** — Entry point. Loads config, creates Gitea client, registers MCP tools, starts stdio transport with signal handling.
+- **config/** — `Config` struct + `LoadConfig()`. JSON file → env var override → required-field validation.
+- **gitea/** — Gitea API client. `Client` interface + `GiteaClient` implementation.
+  - `client.go` — Struct, constructors, `doRequest`/`doExternalRequest` HTTP helpers, `Client` interface.
+  - `repo.go` — `CreateMirror`, `GetRepo`, `ListRepos`, `DeleteRepo`, `SyncMirror`.
+  - `commit.go` — `GetLatestCommit`, `CompareCommits` for GitHub/Gitea commit comparison.
+  - `org.go` — `EnsureOrg`, `getCurrentUser`.
+  - `types.go` — Shared types: `RepoInfo`, `MigrationRequest`, `CommitInfo`, `CompareResult`.
+- **tools/** — MCP tool definitions and handlers. Each tool is a separate file.
+  - `handler.go` — `MirrorClient` interface alias, `getArgs` helper, `RegisterAll`.
+  - `mirror.go` — `mirror_plugin` (batch mirror creation).
+  - `list.go` — `list_mirrors` + `get_active_mirrors`.
+  - `status.go` — `get_mirror_status` (compare with upstream).
+  - `sync.go` — `sync_mirror` (batch sync trigger).
+  - `delete.go` — `delete_repo` (with confirmation).
+- **urlutil/** — URL parsing utilities: `ExtractOwnerRepo`, `ExtractGitHubOwnerRepo`, `SanitizeName`.
 
 ## Data Flow
 
 ```
-AI Assistant <--stdio--> MCPServer (main.go) <--HTTP--> Gitea API
+AI Assistant <--stdio--> MCPServer (main.go)
+                            ├── tools/  (handlers)
+                            │     └── gitea.Client (interface)
+                            └── gitea/  (HTTP to Gitea/GitHub APIs)
 ```
 
 ## MCP SDK Pattern
@@ -42,7 +57,7 @@ func MyTool() mcp.Tool {
     )
 }
 
-func HandleMyTool(deps...) func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func HandleMyTool(client MirrorClient) func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
     return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
         args := getArgs(req)
         // ... handler logic
@@ -54,9 +69,9 @@ func HandleMyTool(deps...) func(ctx context.Context, req mcp.CallToolRequest) (*
 ## Notes
 
 - Comments and user-facing strings are in Chinese (中文).
-- `mirror_plugin` accepts an array of URLs, creates mirrors concurrently via goroutines, and verifies each repo exists with `mirror: true` before reporting success.
+- `mirror_plugin` accepts an array of URLs, creates mirrors concurrently via goroutines + channels, and verifies each repo exists with `mirror: true` before reporting success.
 - `get_active_mirrors` queries Gitea for repos where `mirror: true && empty: true` (still cloning).
-- `DeleteRepo` exists in `gitea.go` but is not exposed as an MCP tool.
-- `extractRepoName()` in `tools.go` sanitizes GitHub URLs to valid Gitea repo names (alphanumeric, `-`, `_`, `.` only).
-- `ListRepos` paginates at 50 per page until a short page is returned.
-- No tests, no CI/CD, no linter config currently exist.
+- `DeleteRepo` is exposed as the `delete_repo` MCP tool with a confirmation pattern.
+- `ListRepos` paginates at 50 per page with a `maxPages = 100` safety limit.
+- `tools/` depends only on the `gitea.Client` interface, enabling mock-based testing.
+- `urlutil/` validates that URLs point to `github.com` before extracting owner/repo.
