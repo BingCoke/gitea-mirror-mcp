@@ -9,14 +9,14 @@ import (
 )
 
 func main() {
-	configPath := flag.String("config", "", "配置文件路径 包括token, githubToken")
+	configPath := flag.String("config", "", "配置文件路径")
 
 	flag.Parse()
 
 	// 加载配置
 	cfg, err := LoadConfig(*configPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "加载配置失败 原因是: %v\n", err)
+		fmt.Fprintf(os.Stderr, "加载配置失败: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -26,7 +26,7 @@ func main() {
 	// 创建 MCP Server
 	s := server.NewMCPServer(
 		"nvim-mirror-mcp",
-		"1.4.0",
+		"1.5.0",
 		server.WithToolCapabilities(true),
 	)
 

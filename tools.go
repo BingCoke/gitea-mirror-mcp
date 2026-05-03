@@ -96,7 +96,7 @@ func HandleMirrorPlugin(gitea *GiteaClient) func(ctx context.Context, req mcp.Ca
 					githubURL += ".git"
 				}
 
-				// 确保组织存在，同名用户时回退到当前用户命名空间
+				// 确保组织存在，同名用户时回退到当前用户命名空间,在用户的空间下使用
 				targetOwner, err := gitea.EnsureOrg(owner)
 				if err != nil {
 					results[idx].Status = "失败"
