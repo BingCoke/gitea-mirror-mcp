@@ -26,7 +26,7 @@ func main() {
 	// 创建 MCP Server
 	s := server.NewMCPServer(
 		"nvim-mirror-mcp",
-		"1.2.0",
+		"1.0.0-dev",
 		server.WithToolCapabilities(true),
 	)
 
