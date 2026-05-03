@@ -13,6 +13,13 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
+func Print(){
+	// func i need
+	// ok
+	// print hello wolrd
+}
+
+// getArgs 从请求中获取参数 map args
 func getArgs(req mcp.CallToolRequest) map[string]any {
 	if args, ok := req.Params.Arguments.(map[string]any); ok {
 		return args
