@@ -16,7 +16,7 @@ func main() {
 	// 加载配置
 	cfg, err := LoadConfig(*configPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "加载配置失败: %v\n", err)
+		fmt.Fprintf(os.Stderr, "加载配置失败 原因是: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -26,7 +26,7 @@ func main() {
 	// 创建 MCP Server
 	s := server.NewMCPServer(
 		"nvim-mirror-mcp",
-		"1.3.0",
+		"1.4.0",
 		server.WithToolCapabilities(true),
 	)
 

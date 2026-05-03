@@ -30,7 +30,7 @@ func getArgs(req mcp.CallToolRequest) map[string]any {
 // MirrorPluginTool 镜像插件（支持批量拉去）
 func MirrorPluginTool() mcp.Tool {
 	tool := mcp.NewTool("mirror_plugin",
-		mcp.WithDescription("镜像 Neovim 插件到 Gitea（支持批量拉去2）"),
+		mcp.WithDescription("镜像 Neovim 插件到 Gitea（支持批量拉取）"),
 		mcp.WithArray("github_urls",
 			mcp.Required(),
 			mcp.Description("GitHub 仓库 URL 列表，如 [\"https://github.com/user/repo1\", \"https://github.com/user/repo2\"]"),
@@ -100,7 +100,7 @@ func HandleMirrorPlugin(gitea *GiteaClient) func(ctx context.Context, req mcp.Ca
 				targetOwner, err := gitea.EnsureOrg(owner)
 				if err != nil {
 					results[idx].Status = "失败"
-					results[idx].Detail = fmt.Sprintf("创建组织 %s 失败: %v", owner, err)
+					results[idx].Detail = fmt.Sprintf("创建组织 org: %s 失败: %v", owner, err)
 					return
 				}
 
