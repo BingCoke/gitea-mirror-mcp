@@ -24,7 +24,7 @@ func getArgs(req mcp.CallToolRequest) map[string]any {
 // MirrorPluginTool 镜像插件（支持批量拉去）
 func MirrorPluginTool() mcp.Tool {
 	tool := mcp.NewTool("mirror_plugin",
-		mcp.WithDescription("镜像 Neovim 插件到 Gitea（支持批量拉去1）"),
+		mcp.WithDescription("镜像 Neovim 插件到 Gitea（支持批量拉去3132）"),
 		mcp.WithArray("github_urls",
 			mcp.Required(),
 			mcp.Description("GitHub 仓库 URL 列表，如 [\"https://github.com/user/repo1\", \"https://github.com/user/repo2\"]"),
