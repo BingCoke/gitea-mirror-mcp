@@ -21,7 +21,7 @@ func getArgs(req mcp.CallToolRequest) map[string]any {
 	return nil
 }
 
-// MirrorPluginTool 镜像插件（支持批量）
+// MirrorPluginTool 镜像插件（支持批量拉去）
 func MirrorPluginTool() mcp.Tool {
 	tool := mcp.NewTool("mirror_plugin",
 		mcp.WithDescription("镜像 Neovim 插件到 Gitea（支持批量）"),
