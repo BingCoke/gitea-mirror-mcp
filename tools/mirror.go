@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"nvim-mirror-mcp/urlutil"
+	"gitea-mirror-mcp/urlutil"
 
 	"github.com/mark3labs/mcp-go/mcp"
 )

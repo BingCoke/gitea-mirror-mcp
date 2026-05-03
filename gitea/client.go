@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"nvim-mirror-mcp/config"
+	"gitea-mirror-mcp/config"
 )
 
 // Client is the interface for interacting with Gitea and GitHub APIs.

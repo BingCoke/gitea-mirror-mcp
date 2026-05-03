@@ -1,4 +1,4 @@
-module nvim-mirror-mcp
+module gitea-mirror-mcp
 
 go 1.26.2
 

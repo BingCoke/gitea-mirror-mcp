@@ -1,7 +1,7 @@
 package tools
 
 import (
-	"nvim-mirror-mcp/gitea"
+	"gitea-mirror-mcp/gitea"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
