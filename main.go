@@ -9,7 +9,8 @@ import (
 )
 
 func main() {
-	configPath := flag.String("config", "", "配置文件路径")
+	configPath := flag.String("config", "", "配置文件路径 包括token, githubToken")
+
 	flag.Parse()
 
 	// 加载配置
